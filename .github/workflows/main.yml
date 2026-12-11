@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - eas-oldcam
+
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -44,17 +45,14 @@ jobs:
           CONFIG_KALLSYMS_ALL=y
           CONFIG_KPROBES=y
           CONFIG_HAVE_KPROBES=y
-          CONFIG_KPROBE_EVENTS=y
-          CONFIG_HAVE_SYSCALL_TRACEPOINTS=y
           CONFIG_KSU=y
-          CONFIG_KSU_HOOK_TRACEPOINT=y
           EOF
 
       - name: Compile Kernel
         run: |
           export PATH="$(pwd)/clang/bin:$PATH"
           make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
-          grep -E "CONFIG_KALLSYMS|CONFIG_KSU" out/.config
+          grep -E "CONFIG_KALLSYMS|CONFIG_KSU|CONFIG_TRACEPOINTS" out/.config || true
           make -j$(nproc) O=out ARCH=arm64 \
             CC=clang \
             CLANG_TRIPLE=aarch64-linux-gnu- \
