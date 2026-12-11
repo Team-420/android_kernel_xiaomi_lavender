@@ -59,7 +59,7 @@ jobs:
           sed -i 's/register_trace_prio_sys_enter(\([^,]*\), \([^,]*\), [^)]*)/register_trace_sys_enter(\1, \2)/g' drivers/kernelsu/hook/syscall_hook_manager.c
           sed -i 's/unregister_trace_prio_sys_enter/unregister_trace_sys_enter/g' drivers/kernelsu/hook/syscall_hook_manager.c
 
-          grep -q 'EPOLLIN' include/linux/poll.h || printf 'typedef unsigned int __poll_t;\n#ifndef EPOLLIN\n#define EPOLLIN POLLIN\n#define EPOLLPRI POLLPRI\n#define EPOLLOUT POLLOUT\n#define EPOLLERR POLLERR\n#define EPOLLHUP POLLHUP\n#define EPOLLNVAL POLLNVAL\n#define EPOLLRDNORM POLLRDNORM\n#define EPOLLRDBAND POLLRDBAND\n#define EPOLLWRNORM POLLWRNORM\n#define EPOLLWRBAND POLLWRBAND\n#define EPOLLMSG POLLMSG\n#define EPOLLRDHUP POLLRDHUP\n#endif\n' >> include/linux/poll.h
+          grep -q '__POLL_T_DEFINED' include/linux/poll.h || printf '#ifndef __POLL_T_DEFINED\n#define __POLL_T_DEFINED\ntypedef unsigned int __poll_t;\n#endif\n#ifndef EPOLLIN\n#define EPOLLIN POLLIN\n#define EPOLLPRI POLLPRI\n#define EPOLLOUT POLLOUT\n#define EPOLLERR POLLERR\n#define EPOLLHUP POLLHUP\n#define EPOLLNVAL POLLNVAL\n#define EPOLLRDNORM POLLRDNORM\n#define EPOLLRDBAND POLLRDBAND\n#define EPOLLWRNORM POLLWRNORM\n#define EPOLLWRBAND POLLWRBAND\n#define EPOLLMSG POLLMSG\n#define EPOLLRDHUP POLLRDHUP\n#endif\n' >> include/linux/poll.h
 
           python3 - << 'EOF'
           import re
@@ -96,3 +96,17 @@ jobs:
           export PATH="$(pwd)/clang/bin:$PATH"
           make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
           make -j$(nproc) O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image.gz-dtb
+
+      - name: Package & Upload AnyKernel3 Zip
+        run: |
+          cp out/arch/arm64/boot/Image.gz-dtb anykernel/
+          cd anykernel
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel.sh
+          zip -r9 ../Team420-Lavender-OldCam-FinaSU.zip * -x .git README.md *placeholder
+
+      - name: Upload Kernel Zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: Team420-Lavender-OldCam-FinaSU
+          path: Team420-Lavender-OldCam-FinaSU.zip
+
