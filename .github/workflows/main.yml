@@ -1,4 +1,4 @@
-name: Build Lavender 4.4 (FinaSU)
+name: Build Lavender 4.4 (FinaSU Test)
 
 on:
   workflow_dispatch:
@@ -15,6 +15,18 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 unzip zip
+
+      - name: Clone Clang Toolchain & AnyKernel3
+        run: |
+          CLANG_URL="https://github.com""/kdrag0n/proton-clang.git"
+          AK3_URL="https://github.com""/osm0sis/AnyKernel3.git"
+          git clone --depth=1 "$CLANG_URL" clang
+          git clone --depth=1 "$AK3_URL" anykernel
+
       - name: Integrate FinaSU Driver
         run: |
           FINASU_URL="https://github.com""/LyraVoid/FinaSU.git"
@@ -25,10 +37,22 @@ jobs:
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
 
-      - name: Inspect FinaSU Kconfig & Hooks
+      - name: Configure Defconfig for FinaSU
         run: |
-          echo "=== KCONFIG ==="
-          cat drivers/kernelsu/Kconfig
-          echo "=== HOOK FILES ==="
-          ls -la drivers/kernelsu/hook/
-          grep -rn "ksu_handle_" drivers/kernelsu/hook/ || true
+          echo "CONFIG_KPROBES=y" >> arch/arm64/configs/lavender-perf_defconfig
+          echo "CONFIG_HAVE_KPROBES=y" >> arch/arm64/configs/lavender-perf_defconfig
+          echo "CONFIG_KPROBE_EVENTS=y" >> arch/arm64/configs/lavender-perf_defconfig
+          echo "CONFIG_HAVE_SYSCALL_TRACEPOINTS=y" >> arch/arm64/configs/lavender-perf_defconfig
+          echo "CONFIG_KSU=y" >> arch/arm64/configs/lavender-perf_defconfig
+          echo "CONFIG_KSU_HOOK_TRACEPOINT=y" >> arch/arm64/configs/lavender-perf_defconfig
+
+      - name: Compile Kernel
+        run: |
+          export PATH="$(pwd)/clang/bin:$PATH"
+          make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
+          make -j$(nproc) O=out ARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            Image.gz-dtb
