@@ -1,4 +1,4 @@
-name: Build Lavender 4.4 EAS-OldCam (FinaSU)
+name: Build Lavender 4.4 EAS-OldCam (KSUN)
 
 on:
   workflow_dispatch:
@@ -20,83 +20,36 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 unzip zip
 
-      - name: Clone Clang Toolchain & AnyKernel3
+      - name: Clone Toolchain & AnyKernel3
         run: |
           CLANG_URL="https://github.com""/kdrag0n/proton-clang.git"
           AK3_URL="https://github.com""/osm0sis/AnyKernel3.git"
           git clone --depth=1 "$CLANG_URL" clang
           git clone --depth=1 "$AK3_URL" anykernel
 
-      - name: Integrate FinaSU Driver & Backport 4.4
+      - name: Setup KernelSU-Next (Legacy 4.4)
         run: |
-          FINASU_URL="https://github.com""/LyraVoid/FinaSU.git"
-          git clone --depth=1 "$FINASU_URL" finasu_src
+          KSUN_URL="https://github.com""/rifsxd/KernelSU-Next.git"
+          git clone --depth=1 -b legacy "$KSUN_URL" ksun_src || git clone --depth=1 "$KSUN_URL" ksun_src
           rm -rf KernelSU drivers/kernelsu
-          cp -rL finasu_src/kernel drivers/kernelsu
-          rm -rf finasu_src
-
-          sed -i 's/depends on KPROBES && EXT4_FS/depends on EXT4_FS/g' drivers/kernelsu/Kconfig
-          sed -i 's/depends on DEBUG_KERNEL && KALLSYMS/depends on KALLSYMS/g' init/Kconfig
+          cp -rL ksun_src/kernel drivers/kernelsu
+          rm -rf ksun_src
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
 
-          grep -q 'MODULE_IMPORT_NS' include/linux/module.h || echo '#define MODULE_IMPORT_NS(ns)' >> include/linux/module.h
-          grep -q 'syscall_fn_t' arch/arm64/include/asm/syscall.h || sed -i '/#define __ASM_SYSCALL_H/a typedef long (*syscall_fn_t)(const struct pt_regs *);' arch/arm64/include/asm/syscall.h
-          grep -q 'static_assert' include/linux/bug.h || sed -i '/#define _LINUX_BUG_H/a #define static_assert(expr, ...) _Static_assert(expr, "" __VA_ARGS__)' include/linux/bug.h
-          grep -q '__nocfi' include/linux/compiler.h || sed -i '/#define __LINUX_COMPILER_H/a #define __nocfi' include/linux/compiler.h
-          grep -q 'strncpy_from_user_nofault' include/linux/uaccess.h || echo '#define strncpy_from_user_nofault strncpy_from_user' >> include/linux/uaccess.h
-          grep -q 'copy_to_kernel_nofault' include/linux/uaccess.h || printf '#define copy_to_kernel_nofault probe_kernel_write\n#define copy_from_kernel_nofault probe_kernel_read\n' >> include/linux/uaccess.h
-          grep -q '__NR_reboot' arch/arm64/include/asm/unistd.h || sed -i '/#endif/i #include <uapi/asm/unistd.h>\n#ifndef __NR_reboot\n#define __NR_reboot 142\n#endif' arch/arm64/include/asm/unistd.h
-          [ -f include/linux/build_bug.h ] || echo '#include <linux/bug.h>' > include/linux/build_bug.h
-          [ -f include/linux/compiler_types.h ] || echo '#include <linux/compiler.h>' > include/linux/compiler_types.h
-          [ -f include/linux/pgtable.h ] || echo '#include <asm/pgtable.h>' > include/linux/pgtable.h
-          mkdir -p include/linux/sched
-          for h in task.h task_stack.h signal.h mm.h user.h clock.h cputime.h; do
-            [ -f "include/linux/sched/$h" ] || echo '#include <linux/sched.h>' > "include/linux/sched/$h"
-          done
-
-          printf '#ifndef _LINUX_REFCOUNT_H\n#define _LINUX_REFCOUNT_H\n#include <linux/atomic.h>\ntypedef atomic_t refcount_t;\n#define REFCOUNT_INIT(n) ATOMIC_INIT(n)\nstatic inline void refcount_set(refcount_t *r, int n) { atomic_set(r, n); }\nstatic inline unsigned int refcount_read(const refcount_t *r) { return atomic_read(r); }\nstatic inline void refcount_inc(refcount_t *r) { atomic_inc(r); }\nstatic inline bool refcount_inc_not_zero(refcount_t *r) { return atomic_inc_not_zero(r); }\nstatic inline bool refcount_dec_and_test(refcount_t *r) { return atomic_dec_and_test(r); }\n#endif\n' > include/linux/refcount.h
-          grep -q 'linux/refcount.h' include/linux/types.h || echo '#include <linux/refcount.h>' >> include/linux/types.h
-          grep -q 'SECCOMP_ARCH_NATIVE_NR' arch/arm64/include/asm/seccomp.h || printf '\n#include <asm/unistd.h>\n#ifndef SECCOMP_ARCH_NATIVE_NR\n#define SECCOMP_ARCH_NATIVE_NR NR_syscalls\n#endif\n' >> arch/arm64/include/asm/seccomp.h
-          grep -q '__POLL_T_DEFINED' include/linux/poll.h || printf '#ifndef __POLL_T_DEFINED\n#define __POLL_T_DEFINED\ntypedef unsigned int __poll_t;\n#endif\n#ifndef EPOLLIN\n#define EPOLLIN POLLIN\n#define EPOLLPRI POLLPRI\n#define EPOLLOUT POLLOUT\n#define EPOLLERR POLLERR\n#define EPOLLHUP POLLHUP\n#define EPOLLNVAL POLLNVAL\n#define EPOLLRDNORM POLLRDNORM\n#define EPOLLRDBAND POLLRDBAND\n#define EPOLLWRNORM POLLWRNORM\n#define EPOLLWRBAND POLLWRBAND\n#define EPOLLMSG POLLMSG\n#define EPOLLRDHUP POLLRDHUP\n#endif\n' >> include/linux/poll.h
-
-          sed -i '1i #include <linux/ratelimit.h>' drivers/kernelsu/feature/kernel_umount.c
-          sed -i '1i #include <asm/unistd.h>' drivers/kernelsu/hook/setuid_hook.c
-          sed -i 's/register_trace_prio_sys_enter(\([^,]*\), \([^,]*\), [^)]*)/register_trace_sys_enter(\1, \2)/g' drivers/kernelsu/hook/syscall_hook_manager.c
-          sed -i 's/unregister_trace_prio_sys_enter/unregister_trace_sys_enter/g' drivers/kernelsu/hook/syscall_hook_manager.c
-
-          python3 - << 'EOF'
-          import re
-          with open("drivers/kernelsu/hook/arm64/patch_memory.c", "r") as f: pm = f.read()
-          pm = '#include <asm/pgtable.h>\n#include <asm/memory.h>\ntypedef pgd_t p4d_t;\n#define p4d_offset(pgd, addr) (pgd)\n#define p4d_none(p4d) (0)\n#define p4d_bad(p4d) (0)\n#define p4d_present(p4d) (1)\n#define p4d_clear(p4d) do { } while (0)\n#undef pud_offset\n#define pud_offset(p4d, addr) ((pud_t *)(p4d))\n#define __pte_to_phys(pte) ((phys_addr_t)pte_pfn(pte) << PAGE_SHIFT)\n' + pm.replace('__flush_icache_range', 'flush_icache_range')
-          with open("drivers/kernelsu/hook/arm64/patch_memory.c", "w") as f: f.write(pm)
-
-          with open("include/linux/fs.h", "r") as f: fs_h = f.read()
-          m = re.search(r'struct file_operations\s*\{(.*?)\};', fs_h, re.S)
-          fops = m.group(1) if m else ""
-          with open("drivers/kernelsu/infra/file_wrapper.c", "r") as f: fw = f.read()
-          fw = '#include <linux/fs.h>\n#include <linux/dcache.h>\n#include <linux/path.h>\n#include <linux/namei.h>\n#include <linux/module.h>\n#include <linux/file.h>\n#include <linux/mount.h>\n#include <linux/poll.h>\nstatic inline int security_inode_init_security_anon(struct inode *i, const struct qstr *n, const struct inode *c) { return 0; }\nstatic inline struct file *alloc_file_pseudo(struct inode *inode, struct vfsmount *mnt, const char *name, int flags, const struct file_operations *fops) { struct path p; struct qstr t = QSTR_INIT(name, strlen(name)); p.dentry = d_alloc_pseudo(mnt->mnt_sb, &t); if (!p.dentry) return ERR_PTR(-ENOMEM); d_instantiate(p.dentry, inode); p.mnt = mntget(mnt); return alloc_file(&p, OPEN_FMODE(flags), fops); }\n' + fw
-          for fld in ["iopoll","mmap_supported_flags","copy_file_range","remap_file_range","fadvise","uring_cmd","uring_cmd_iopoll","splice_write","splice_read","setlease","fallocate","show_fdinfo","get_unmapped_area","check_flags","flock","sendpage","read_iter","write_iter","iterate_shared"]:
-              if not re.search(r'\b' + fld + r'\b', fops):
-                  fw = re.sub(r'^\s*p->ops\.' + fld + r'\s*=.*?;\s*$', '', fw, flags=re.M)
-                  fw = re.sub(r'static\s+[^;\{]*\bksu_wrapper_' + fld + r'\b\s*\([^)]*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}', '', fw, flags=re.S)
-          with open("drivers/kernelsu/infra/file_wrapper.c", "w") as f: f.write(fw)
-
-          with open("include/linux/cred.h", "r") as f: cred = f.read()
-          if "get_cred_rcu" not in cred:
-              idx = cred.rfind("#endif")
-              cred = cred[:idx] + '\nstatic inline const struct cred *get_cred_rcu(const struct cred *c) { struct cred *nc = (struct cred *)c; if (!c || !atomic_inc_not_zero(&nc->usage)) return NULL; validate_creds(c); return c; }\n' + cred[idx:]
-              with open("include/linux/cred.h", "w") as f: f.write(cred)
-
-          with open("drivers/kernelsu/hook/lsm_hook.c", "r") as f: code = f.read()
-          for a, b in [('struct hlist_head','struct list_head'),('struct hlist_node','struct list_head'),('INIT_HLIST_NODE','INIT_LIST_HEAD'),('hlist_for_each_entry_safe','list_for_each_entry_safe'),('hlist_for_each_entry_rcu','list_for_each_entry_rcu'),('hlist_for_each_entry','list_for_each_entry'),('hlist_entry','list_entry'),('hook->list.lsm = "ksu";',''),('hook->list.head = head;',''),('hook->list.list.pprev = &head->first;','list_add_tail_rcu(&hook->list.list, head);'),('hlist_del_rcu(&hook->list.list);','list_del_rcu(&hook->list.list);'),('hlist_del_rcu(&hook->list);','list_del_rcu(&hook->list);'),('hlist_add_tail_rcu(&hook->list.list, head);','list_add_tail_rcu(&hook->list.list, head);'),('hlist_add_tail_rcu(&hook->list, head);','list_add_tail_rcu(&hook->list, head);'),('if (head->first)','if (!list_empty(head))'),('head->first','head->next'),('slot = (void **)&hook->list.head->first;','slot = (void **)&hook->list.list.next;'),('slot = (void **)&hook->list.next;','slot = (void **)&hook->list.list.next;'),('hook->list.head','(&hook->list.list)')]:
-              code = code.replace(a, b)
-          with open("drivers/kernelsu/hook/lsm_hook.c", "w") as f: f.write(code)
-          EOF
-
       - name: Compile & Package Kernel
         run: |
-          printf 'CONFIG_KALLSYMS=y\nCONFIG_KALLSYMS_ALL=y\nCONFIG_SECCOMP=y\nCONFIG_SECCOMP_FILTER=y\nCONFIG_KSU=y\n' >> arch/arm64/configs/lavender-perf_defconfig
+          echo "CONFIG_KSU=y" >> arch/arm64/configs/lavender-perf_defconfig
           export PATH="$(pwd)/clang/bin:$PATH"
           make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
           make -j$(nproc) O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image.gz-dtb
+          cp out/arch/arm64/boot/Image.gz-dtb anykernel/
+          cd anykernel
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel.sh
+          zip -r9 ../Team420-Lavender-OldCam-KSUN.zip * -x .git README.md *placeholder
+
+      - name: Upload Kernel Zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: Team420-Lavender-OldCam-KSUN
+          path: Team420-Lavender-OldCam-KSUN.zip
