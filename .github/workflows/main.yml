@@ -83,7 +83,6 @@ jobs:
           with open("drivers/kernelsu/hook/arm64/patch_memory.c", "w") as f:
               f.write(pm)
 
-          # Parse valid struct file_operations members in kernel 4.4
           with open("include/linux/fs.h", "r") as f:
               fs_h = f.read()
           fops_match = re.search(r'struct file_operations\s*\{(.*?)\};', fs_h, re.S)
@@ -91,9 +90,29 @@ jobs:
 
           with open("drivers/kernelsu/infra/file_wrapper.c", "r") as f:
               fw = f.read()
-          fw = "#include <linux/module.h>\n" + fw
 
-          # Strip unsupported 5.x/6.x file_operations fields automatically
+          fw_backport = """#include <linux/module.h>
+          #include <linux/file.h>
+          #include <linux/mount.h>
+          typedef unsigned int __poll_t;
+          static inline int security_inode_init_security_anon(struct inode *inode, const struct qstr *name, const struct inode *context_inode)
+          {
+          \treturn 0;
+          }
+          static inline struct file *alloc_file_pseudo(struct inode *inode, struct vfsmount *mnt, const char *name, int flags, const struct file_operations *fops)
+          {
+          \tstruct path path;
+          \tstruct qstr this = QSTR_INIT(name, strlen(name));
+          \tpath.dentry = d_alloc_pseudo(mnt->mnt_sb, &this);
+          \tif (!path.dentry)
+          \t\treturn ERR_PTR(-ENOMEM);
+          \td_instantiate(path.dentry, inode);
+          \tpath.mnt = mntget(mnt);
+          \treturn alloc_file(&path, OPEN_FMODE(flags), fops);
+          }
+          """
+          fw = fw_backport + fw
+
           unsupported = [
               "iopoll", "mmap_supported_flags", "copy_file_range", "remap_file_range",
               "fadvise", "uring_cmd", "uring_cmd_iopoll", "splice_write", "splice_read",
@@ -161,8 +180,3 @@ jobs:
           make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
           make -j$(nproc) O=out ARCH=arm64 \
             CC=clang \
-            CLANG_TRIPLE=aarch64-linux-gnu- \
-            CROSS_COMPILE=aarch64-linux-gnu- \
-            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            Image.gz-dtb
-
