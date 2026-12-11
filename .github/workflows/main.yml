@@ -27,7 +27,7 @@ jobs:
           git clone --depth=1 "$CLANG_URL" clang
           git clone --depth=1 "$AK3_URL" anykernel
 
-      - name: Setup KernelSU-Next (Legacy 4.4)
+      - name: Setup KernelSU-Next & Manual Hooks
         run: |
           KSUN_URL="https://github.com""/rifsxd/KernelSU-Next.git"
           git clone --depth=1 -b legacy "$KSUN_URL" ksun_src || git clone --depth=1 "$KSUN_URL" ksun_src
@@ -37,9 +37,54 @@ jobs:
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
 
+          python3 - << 'EOF'
+          def patch_file(path, target, insert, before=True):
+              with open(path, "r") as f:
+                  c = f.read()
+              if insert.strip() in c:
+                  return
+              if target in c:
+                  c = c.replace(target, (insert + target) if before else (target + insert), 1)
+                  with open(path, "w") as f:
+                      f.write(c)
+                  print("Patched:", path)
+              else:
+                  print("WARNING target not found in:", path)
+
+          # 1. fs/exec.c
+          patch_file("fs/exec.c", "static int do_execveat_common(",
+              "#ifdef CONFIG_KSU\nextern bool ksu_execveat_hook __read_mostly;\nextern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);\nextern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);\n#endif\n", True)
+          patch_file("fs/exec.c", "return __do_execve_file(fd, filename, argv, envp, flags, NULL);",
+              "#ifdef CONFIG_KSU\n\tif (unlikely(ksu_execveat_hook))\n\t\tksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);\n\telse\n\t\tksu_handle_execveat_sucompat(&fd, &filename, &argv, &envp, &flags);\n#endif\n\t", True)
+
+          # 2. fs/open.c
+          patch_file("fs/open.c", "SYSCALL_DEFINE3(faccessat,",
+              "#ifdef CONFIG_KSU\nextern int ksu_handle_faccessat(int *dfd, const char __user **filename_user, int *mode, int *flags);\n#endif\n", True)
+          patch_file("fs/open.c", "if (mode & ~S_IRWXO)",
+              "#ifdef CONFIG_KSU\n\tksu_handle_faccessat(&dfd, &filename, &mode, NULL);\n#endif\n\t", True)
+
+          # 3. fs/read_write.c
+          patch_file("fs/read_write.c", "ssize_t vfs_read(",
+              "#ifdef CONFIG_KSU\nextern bool ksu_vfs_read_hook __read_mostly;\nextern int ksu_handle_vfs_read(struct file **file_ptr, char __user **buf_ptr, size_t *count_ptr, loff_t **pos);\n#endif\n", True)
+          patch_file("fs/read_write.c", "ssize_t ret;\n\n\tif (!(file->f_mode & FMODE_READ))",
+              "#ifdef CONFIG_KSU\n\tif (unlikely(ksu_vfs_read_hook))\n\t\tksu_handle_vfs_read(&file, &buf, &count, &pos);\n#endif\n\t", True)
+
+          # 4. fs/stat.c
+          patch_file("fs/stat.c", "int vfs_fstatat(",
+              "#ifdef CONFIG_KSU\nextern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);\n#endif\n", True)
+          patch_file("fs/stat.c", "if ((flag & ~(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT |",
+              "#ifdef CONFIG_KSU\n\tksu_handle_stat(&dfd, &filename, &flag);\n#endif\n\t", True)
+
+          # 5. drivers/input/input.c
+          patch_file("drivers/input/input.c", "static void input_handle_event(",
+              "#ifdef CONFIG_KSU\nextern bool ksu_input_hook __read_mostly;\nextern int ksu_handle_input_handle_event(unsigned int *type, unsigned int *code, int *value);\n#endif\n", True)
+          patch_file("drivers/input/input.c", "int disposition = input_get_disposition(dev, type, code, &value);",
+              "#ifdef CONFIG_KSU\n\tif (unlikely(ksu_input_hook))\n\t\tksu_handle_input_handle_event(&type, &code, &value);\n#endif\n\t", True)
+          EOF
+
       - name: Compile & Package Kernel
         run: |
-          echo "CONFIG_KSU=y" >> arch/arm64/configs/lavender-perf_defconfig
+          printf 'CONFIG_KSU=y\nCONFIG_KSU_MANUAL_HOOK=y\n' >> arch/arm64/configs/lavender-perf_defconfig
           export PATH="$(pwd)/clang/bin:$PATH"
           make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
           make -j$(nproc) O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image.gz-dtb
