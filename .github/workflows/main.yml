@@ -50,7 +50,19 @@ jobs:
           grep -q '__NR_reboot' arch/arm64/include/asm/unistd.h || sed -i '/#endif/i #include <uapi/asm/unistd.h>\n#ifndef __NR_reboot\n#define __NR_reboot 142\n#endif' arch/arm64/include/asm/unistd.h
           [ -f include/linux/build_bug.h ] || echo '#include <linux/bug.h>' > include/linux/build_bug.h
           [ -f include/linux/compiler_types.h ] || echo '#include <linux/compiler.h>' > include/linux/compiler_types.h
-          [ -f include/linux/pgtable.h ] || echo '#include <asm/pgtable.h>' > include/linux/pgtable.h
+          cat << 'EOF' > include/linux/pgtable.h
+          #include <asm/pgtable.h>
+          #ifndef __ARCH_HAS_5LEVEL_HACK
+          typedef pgd_t p4d_t;
+          #define p4d_offset(pgd, addr) (pgd)
+          #define p4d_none(p4d) (0)
+          #define p4d_bad(p4d) (0)
+          #define p4d_present(p4d) (1)
+          #define p4d_clear(p4d) do { } while (0)
+          #undef pud_offset
+          #define pud_offset(p4d, addr) ((pud_t *)(p4d))
+          #endif
+          EOF
           mkdir -p include/linux/sched
           for h in task.h task_stack.h signal.h mm.h user.h clock.h cputime.h; do
             [ -f "include/linux/sched/$h" ] || echo '#include <linux/sched.h>' > "include/linux/sched/$h"
