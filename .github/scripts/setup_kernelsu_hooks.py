@@ -135,6 +135,14 @@ replace_file_text(
 )
 
 patch_file(
+    "drivers/kernelsu/feature/selinux_hide.c",
+    "static struct page *fake_status = NULL;",
+    "#ifndef __nocfi\n"
+    "#define __nocfi\n"
+    "#endif\n\n",
+)
+
+patch_file(
     "fs/exec.c",
     "static int do_execveat_common(",
     "#ifdef CONFIG_KSU\n"
