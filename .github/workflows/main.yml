@@ -47,6 +47,7 @@ jobs:
           grep -q 'static_assert' include/linux/bug.h || sed -i '/#define _LINUX_BUG_H/a #define static_assert(expr, ...) _Static_assert(expr, "" __VA_ARGS__)' include/linux/bug.h
           grep -q '__nocfi' include/linux/compiler.h || sed -i '/#define __LINUX_COMPILER_H/a #define __nocfi' include/linux/compiler.h
           grep -q 'strncpy_from_user_nofault' include/linux/uaccess.h || echo '#define strncpy_from_user_nofault strncpy_from_user' >> include/linux/uaccess.h
+          grep -q 'copy_to_kernel_nofault' include/linux/uaccess.h || printf '#define copy_to_kernel_nofault probe_kernel_write\n#define copy_from_kernel_nofault probe_kernel_read\n' >> include/linux/uaccess.h
           grep -q '__NR_reboot' arch/arm64/include/asm/unistd.h || sed -i '/#endif/i #include <uapi/asm/unistd.h>\n#ifndef __NR_reboot\n#define __NR_reboot 142\n#endif' arch/arm64/include/asm/unistd.h
           [ -f include/linux/build_bug.h ] || echo '#include <linux/bug.h>' > include/linux/build_bug.h
           [ -f include/linux/compiler_types.h ] || echo '#include <linux/compiler.h>' > include/linux/compiler_types.h
