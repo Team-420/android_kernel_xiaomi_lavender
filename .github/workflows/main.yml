@@ -27,15 +27,21 @@ jobs:
           git clone --depth=1 "$CLANG_URL" clang
           git clone --depth=1 "$AK3_URL" anykernel
 
-      - name: Integrate FinaSU Driver
+      - name: Integrate FinaSU Driver & Backport 4.4
         run: |
           FINASU_URL="https://github.com""/LyraVoid/FinaSU.git"
           git clone --depth=1 "$FINASU_URL" finasu_src
           rm -rf KernelSU drivers/kernelsu
           cp -rL finasu_src/kernel drivers/kernelsu
           rm -rf finasu_src
+
+          # 1. Kconfig & Makefile integration
           sed -i 's/depends on KPROBES && EXT4_FS/depends on EXT4_FS/g' drivers/kernelsu/Kconfig
           sed -i 's/depends on DEBUG_KERNEL && KALLSYMS/depends on KALLSYMS/g' init/Kconfig
+          grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+          grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
+
+          # 2. Kernel 4.4 Header & Macro Backports
           grep -q 'MODULE_IMPORT_NS' include/linux/module.h || echo '#define MODULE_IMPORT_NS(ns)' >> include/linux/module.h
           grep -q 'syscall_fn_t' arch/arm64/include/asm/syscall.h || sed -i '/#define __ASM_SYSCALL_H/a typedef long (*syscall_fn_t)(const struct pt_regs *);' arch/arm64/include/asm/syscall.h
           grep -q 'static_assert' include/linux/bug.h || sed -i '/#define _LINUX_BUG_H/a #define static_assert(expr, ...) _Static_assert(expr, "" __VA_ARGS__)' include/linux/bug.h
@@ -49,8 +55,18 @@ jobs:
             [ -f "include/linux/sched/$h" ] || echo '#include <linux/sched.h>' > "include/linux/sched/$h"
           done
           sed -i '1i #include <linux/ratelimit.h>' drivers/kernelsu/feature/kernel_umount.c
-          grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
-          grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
+
+          # 3. Backport LSM Hook 4.4 (lsm_hook.c)
+          python3 - << 'EOF'
+          with open("drivers/kernelsu/hook/lsm_hook.c", "r") as f:
+              code = f.read()
+          code = code.replace('hook->list.lsm = "ksu";', '/* 4.4: no lsm field */')
+          code = code.replace('hlist_del_rcu(&hook->list);', 'list_del_rcu(&hook->list);')
+          code = code.replace('hlist_add_tail_rcu(&hook->list, head);', 'list_add_tail_rcu(&hook->list, head);')
+          code = code.replace('slot = (void **)&hook->list.head->first;', 'slot = (void **)&hook->list.next;')
+          with open("drivers/kernelsu/hook/lsm_hook.c", "w") as f:
+              f.write(code)
+          EOF
 
       - name: Configure Defconfig for FinaSU
         run: |
