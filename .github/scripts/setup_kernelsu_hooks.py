@@ -127,6 +127,22 @@ replace_file_text(
 )
 
 patch_file(
+    "drivers/kernelsu/feature/adb_root.c",
+    "#include <linux/printk.h>\n",
+    "#include <linux/kernel.h>\n",
+)
+replace_file_text(
+    "drivers/kernelsu/feature/adb_root.c",
+    "ALIGN_DOWN(stackp - sizeof(kLdPreload), 8)",
+    "round_down(stackp - sizeof(kLdPreload), 8)",
+)
+replace_file_text(
+    "drivers/kernelsu/feature/adb_root.c",
+    "ALIGN_DOWN(stackp - sizeof(kLdLibraryPath), 8)",
+    "round_down(stackp - sizeof(kLdLibraryPath), 8)",
+)
+
+patch_file(
     "fs/exec.c",
     "static int do_execveat_common(",
     "#ifdef CONFIG_KSU\n"
