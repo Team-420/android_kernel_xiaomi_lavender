@@ -1,0 +1,46 @@
+name: Build Lavender 4.4 (FinaSU)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - Nethunter
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Kernel Source
+        uses: actions/checkout@v4
+        with:
+          depth: 1
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 unzip zip
+
+      - name: Clone Clang Toolchain & AnyKernel3
+        run: |
+          CLANG_URL="https://gitlab.com""/projects-nexus/nexus-clang.git"
+          AK3_URL="https://github.com""/osm0sis/AnyKernel3.git"
+          git clone --depth=1 "$CLANG_URL" clang
+          git clone --depth=1 "$AK3_URL" anykernel
+
+      - name: Integrate FinaSU Driver
+        run: |
+          FINASU_URL="https://github.com""/LyraVoid/FinaSU.git"
+          git clone --depth=1 "$FINASU_URL" finasu_src
+          rm -rf KernelSU drivers/kernelsu
+          cp -r finasu_src/kernel drivers/kernelsu
+          if [ -d "finasu_src/uapi" ]; then
+            mkdir -p drivers/kernelsu/include/uapi
+            cp -r finasu_src/uapi/* drivers/kernelsu/include/uapi/
+          fi
+          rm -rf finasu_src
+          grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+          grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
+
+      - name: Check Available Defconfigs
+        run: |
+          ls -la arch/arm64/configs/
