@@ -47,7 +47,6 @@ jobs:
           grep -q 'static_assert' include/linux/bug.h || sed -i '/#define _LINUX_BUG_H/a #define static_assert(expr, ...) _Static_assert(expr, "" __VA_ARGS__)' include/linux/bug.h
           grep -q '__nocfi' include/linux/compiler.h || sed -i '/#define __LINUX_COMPILER_H/a #define __nocfi' include/linux/compiler.h
           grep -q 'strncpy_from_user_nofault' include/linux/uaccess.h || echo '#define strncpy_from_user_nofault strncpy_from_user' >> include/linux/uaccess.h
-          grep -q 'get_cred_rcu' include/linux/cred.h || sed -i '/#endif/i static inline const struct cred *get_cred_rcu(const struct cred *cred) { struct cred *nonconst_cred = (struct cred *)cred; if (!cred) return NULL; if (!atomic_inc_not_zero(&nonconst_cred->usage)) return NULL; validate_creds(cred); return cred; }' include/linux/cred.h
           [ -f include/linux/build_bug.h ] || echo '#include <linux/bug.h>' > include/linux/build_bug.h
           [ -f include/linux/compiler_types.h ] || echo '#include <linux/compiler.h>' > include/linux/compiler_types.h
           [ -f include/linux/pgtable.h ] || echo '#include <asm/pgtable.h>' > include/linux/pgtable.h
@@ -57,9 +56,17 @@ jobs:
           done
           sed -i '1i #include <linux/ratelimit.h>' drivers/kernelsu/feature/kernel_umount.c
 
-          # 3. Backport LSM Hook 4.4 (lsm_hook.c)
+          # 3. Safe Backport cred.h & LSM Hook 4.4 (lsm_hook.c)
           python3 - << 'EOF'
-          import re
+          with open("include/linux/cred.h", "r") as f:
+              cred = f.read()
+          if "get_cred_rcu" not in cred:
+              idx = cred.rfind("#endif")
+              helper = "\nstatic inline const struct cred *get_cred_rcu(const struct cred *cred)\n{\n\tstruct cred *nonconst_cred = (struct cred *)cred;\n\tif (!cred)\n\t\treturn NULL;\n\tif (!atomic_inc_not_zero(&nonconst_cred->usage))\n\t\treturn NULL;\n\tvalidate_creds(cred);\n\treturn cred;\n}\n"
+              cred = cred[:idx] + helper + cred[idx:]
+              with open("include/linux/cred.h", "w") as f:
+                  f.write(cred)
+
           with open("drivers/kernelsu/hook/lsm_hook.c", "r") as f:
               code = f.read()
           code = code.replace('struct hlist_head', 'struct list_head')
