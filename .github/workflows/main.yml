@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - Nethunter
+      - eas-oldcam
 
 jobs:
   build:
@@ -13,7 +13,7 @@ jobs:
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
         with:
-          depth: 1
+          fetch-depth: 1
 
       - name: Install Dependencies
         run: |
@@ -22,7 +22,7 @@ jobs:
 
       - name: Clone Clang Toolchain & AnyKernel3
         run: |
-          CLANG_URL="https://gitlab.com""/projects-nexus/nexus-clang.git"
+          CLANG_URL="https://github.com""/kdrag0n/proton-clang.git"
           AK3_URL="https://github.com""/osm0sis/AnyKernel3.git"
           git clone --depth=1 "$CLANG_URL" clang
           git clone --depth=1 "$AK3_URL" anykernel
