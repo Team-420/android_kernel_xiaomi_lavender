@@ -61,7 +61,7 @@ jobs:
           sed -i 's/register_trace_prio_sys_enter(\([^,]*\), \([^,]*\), [^)]*)/register_trace_sys_enter(\1, \2)/g' drivers/kernelsu/hook/syscall_hook_manager.c
           sed -i 's/unregister_trace_prio_sys_enter/unregister_trace_sys_enter/g' drivers/kernelsu/hook/syscall_hook_manager.c
 
-          # 3. Direct Backport for patch_memory.c (p4d_t, __virt_to_phys, __flush_icache_range)
+          # 3. Direct Backport for patch_memory.c (p4d_t, __pte_to_phys, __flush_icache_range)
           python3 - << 'EOF'
           with open("drivers/kernelsu/hook/arm64/patch_memory.c", "r") as f:
               pm = f.read()
@@ -75,7 +75,7 @@ jobs:
           #define p4d_clear(p4d) do { } while (0)
           #undef pud_offset
           #define pud_offset(p4d, addr) ((pud_t *)(p4d))
-          #define __virt_to_phys(x) virt_to_phys((void *)(x))
+          #define __pte_to_phys(pte) ((phys_addr_t)pte_pfn(pte) << PAGE_SHIFT)
           """
           pm = header_fix + pm.replace('__flush_icache_range', 'flush_icache_range')
           with open("drivers/kernelsu/hook/arm64/patch_memory.c", "w") as f:
