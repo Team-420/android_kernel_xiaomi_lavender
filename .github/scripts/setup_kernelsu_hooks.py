@@ -22,6 +22,21 @@ def patch_file(path, target, insert, before=True):
     print(f"Patched: {path}")
 
 
+def replace_file_text(path, target, replacement):
+    source = Path(path).read_text()
+    if target not in source:
+        if replacement in source:
+            print(f"Already patched: {path}")
+            return
+        raise RuntimeError(f"{path}: expected compatibility target not found")
+
+    if source.count(target) != 1:
+        raise RuntimeError(f"{path}: expected one compatibility target")
+
+    Path(path).write_text(source.replace(target, replacement, 1))
+    print(f"Patched: {path}")
+
+
 def patch_missing_sched_headers(root):
     legacy_header = Path("include/linux/sched.h")
     if not legacy_header.is_file():
@@ -64,6 +79,11 @@ patch_file(
     before=False,
 )
 
+replace_file_text(
+    "drivers/kernelsu/manager/throne_tracker.c",
+    "unsigned int hash = full_name_hash(NULL, dirpath, strlen(dirpath));",
+    "unsigned int hash = full_name_hash((const unsigned char *)dirpath, strlen(dirpath));",
+)
 
 patch_file(
     "fs/exec.c",
