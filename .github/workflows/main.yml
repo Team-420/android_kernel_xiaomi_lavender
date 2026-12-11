@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - eas-oldcam
-
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -39,19 +38,23 @@ jobs:
 
       - name: Configure Defconfig for FinaSU
         run: |
-          echo "CONFIG_KALLSYMS=y" >> arch/arm64/configs/lavender-perf_defconfig
-          echo "CONFIG_KALLSYMS_ALL=y" >> arch/arm64/configs/lavender-perf_defconfig
-          echo "CONFIG_KPROBES=y" >> arch/arm64/configs/lavender-perf_defconfig
-          echo "CONFIG_HAVE_KPROBES=y" >> arch/arm64/configs/lavender-perf_defconfig
-          echo "CONFIG_KPROBE_EVENTS=y" >> arch/arm64/configs/lavender-perf_defconfig
-          echo "CONFIG_HAVE_SYSCALL_TRACEPOINTS=y" >> arch/arm64/configs/lavender-perf_defconfig
-          echo "CONFIG_KSU=y" >> arch/arm64/configs/lavender-perf_defconfig
-          echo "CONFIG_KSU_HOOK_TRACEPOINT=y" >> arch/arm64/configs/lavender-perf_defconfig
+          cat << 'EOF' >> arch/arm64/configs/lavender-perf_defconfig
+          CONFIG_DEBUG_KERNEL=y
+          CONFIG_KALLSYMS=y
+          CONFIG_KALLSYMS_ALL=y
+          CONFIG_KPROBES=y
+          CONFIG_HAVE_KPROBES=y
+          CONFIG_KPROBE_EVENTS=y
+          CONFIG_HAVE_SYSCALL_TRACEPOINTS=y
+          CONFIG_KSU=y
+          CONFIG_KSU_HOOK_TRACEPOINT=y
+          EOF
 
       - name: Compile Kernel
         run: |
           export PATH="$(pwd)/clang/bin:$PATH"
           make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
+          grep -E "CONFIG_KALLSYMS|CONFIG_KSU" out/.config
           make -j$(nproc) O=out ARCH=arm64 \
             CC=clang \
             CLANG_TRIPLE=aarch64-linux-gnu- \
