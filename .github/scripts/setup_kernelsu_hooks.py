@@ -21,6 +21,25 @@ def patch_file(path, target, insert, before=True):
     print(f"Patched: {path}")
 
 
+setuid_hook = Path("drivers/kernelsu/hook/setuid_hook.c")
+source = setuid_hook.read_text()
+unsupported_include = "#include <linux/sched/signal.h>"
+legacy_include = "#include <linux/sched.h>"
+if unsupported_include in source:
+    if source.count(unsupported_include) != 1:
+        raise RuntimeError(
+            f"{setuid_hook}: expected one unsupported scheduler header include"
+        )
+    if legacy_include not in source:
+        raise RuntimeError(
+            f"{setuid_hook}: cannot remove {unsupported_include!r} without {legacy_include!r}"
+        )
+    setuid_hook.write_text(source.replace(unsupported_include + "\n", "", 1))
+    print(f"Patched for Linux 4.4: {setuid_hook}")
+elif legacy_include not in source:
+    raise RuntimeError(f"{setuid_hook}: expected scheduler header include")
+
+
 patch_file(
     "fs/exec.c",
     "static int do_execveat_common(",
