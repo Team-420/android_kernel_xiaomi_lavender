@@ -40,7 +40,7 @@ def replace_file_text(path, target, replacement):
 def patch_legacy_headers(root):
     legacy_header_map = {"linux/compiler_types.h": "linux/compiler.h"}
     include_pattern = re.compile(
-        r'(?m)^([ \t]*#[ \t]*include[ \t]*[<"])(linux/(?:sched/[^>"]+|compiler_types\.h))([>"])'
+        r'(?m)^([ \\t]*#[ \\t]*include[ \\t]*[<"])(linux/(?:sched/[^>"]+|compiler_types\\.h))([>"])'
     )
     for path in root.rglob("*"):
         if path.suffix not in {".c", ".h"}:
@@ -103,6 +103,11 @@ replace_file_text(
     "    current->seccomp.mode = 0;\n"
     "    current->seccomp.filter = NULL;\n"
     "#endif",
+)
+replace_file_text(
+    "drivers/kernelsu/sulog/event.c",
+    "in_compat_syscall()",
+    "is_compat_task()",
 )
 
 patch_file(
