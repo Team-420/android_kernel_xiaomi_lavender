@@ -71,6 +71,7 @@ jobs:
           sed -i '1i #include <asm/unistd.h>' drivers/kernelsu/hook/setuid_hook.c
           sed -i 's/register_trace_prio_sys_enter(\([^,]*\), \([^,]*\), [^)]*)/register_trace_sys_enter(\1, \2)/g' drivers/kernelsu/hook/syscall_hook_manager.c
           sed -i 's/unregister_trace_prio_sys_enter/unregister_trace_sys_enter/g' drivers/kernelsu/hook/syscall_hook_manager.c
+          sed -i 's/__flush_icache_range/flush_icache_range/g' drivers/kernelsu/hook/arm64/patch_memory.c
 
           # 3. Safe Backport cred.h & LSM Hook 4.4 (lsm_hook.c)
           python3 - << 'EOF'
@@ -128,4 +129,3 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             Image.gz-dtb
-
