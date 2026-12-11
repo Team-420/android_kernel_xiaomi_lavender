@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - eas-oldcam
+
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -13,18 +14,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
-
-      - name: Install Dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 unzip zip
-
-      - name: Clone Clang Toolchain & AnyKernel3
-        run: |
-          CLANG_URL="https://github.com""/kdrag0n/proton-clang.git"
-          AK3_URL="https://github.com""/osm0sis/AnyKernel3.git"
-          git clone --depth=1 "$CLANG_URL" clang
-          git clone --depth=1 "$AK3_URL" anykernel
 
       - name: Integrate FinaSU Driver
         run: |
@@ -35,8 +24,11 @@ jobs:
           rm -rf finasu_src
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
-          ls -la drivers/kernelsu
 
-      - name: Check Available Defconfigs
+      - name: Inspect FinaSU Kconfig & Hooks
         run: |
-          ls -la arch/arm64/configs/
+          echo "=== KCONFIG ==="
+          cat drivers/kernelsu/Kconfig
+          echo "=== HOOK FILES ==="
+          ls -la drivers/kernelsu/hook/
+          grep -rn "ksu_handle_" drivers/kernelsu/hook/ || true
