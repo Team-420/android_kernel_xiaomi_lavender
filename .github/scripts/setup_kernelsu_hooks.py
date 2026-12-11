@@ -100,3 +100,19 @@ patch_file(
     + A + "type, " + A + "code, " + A + "value);\n"
     "#endif\n\t",
 )
+
+patch_file(
+    "kernel/reboot.c",
+    "SYSCALL_DEFINE4(reboot,",
+    "#ifdef CONFIG_KSU\n"
+    "extern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, "
+    "void __user **arg);\n"
+    "#endif\n",
+)
+patch_file(
+    "kernel/reboot.c",
+    "\tstruct pid_namespace *pid_ns = task_active_pid_ns(current);",
+    "#ifdef CONFIG_KSU\n"
+    "\tksu_handle_sys_reboot(magic1, magic2, cmd, " + A + "arg);\n"
+    "#endif\n",
+)

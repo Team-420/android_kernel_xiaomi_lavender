@@ -22,15 +22,15 @@ jobs:
 
       - name: Clone Toolchain and AnyKernel3
         run: |
-          CLANG_URL="https://github.com""/kdrag0n/proton-clang.git"
-          AK3_URL="https://github.com""/osm0sis/AnyKernel3.git"
+          CLANG_URL="https://github.com/kdrag0n/proton-clang.git"
+          AK3_URL="https://github.com/osm0sis/AnyKernel3.git"
           git clone --depth=1 "$CLANG_URL" clang
           git clone --depth=1 "$AK3_URL" anykernel
 
       - name: Setup KernelSU-Next and Manual Hooks
         run: |
           set -euo pipefail
-          KSUN_URL="https://github.com""/rifsxd/KernelSU-Next.git"
+          KSUN_URL="https://github.com/rifsxd/KernelSU-Next.git"
           git clone --depth=1 -b legacy "$KSUN_URL" ksun_src || git clone --depth=1 "$KSUN_URL" ksun_src
           rm -rf KernelSU drivers/kernelsu
           cp -rL ksun_src/kernel drivers/kernelsu
@@ -38,6 +38,7 @@ jobs:
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           grep -q 'kernelsu/' drivers/Makefile || printf '%s\n' 'obj-$(CONFIG_KSU) += kernelsu/' | tee -a drivers/Makefile
           python3 .github/scripts/setup_kernelsu_hooks.py
+          grep -q 'ksu_handle_sys_reboot' kernel/reboot.c
 
       - name: Compile and Package Kernel
         run: |
