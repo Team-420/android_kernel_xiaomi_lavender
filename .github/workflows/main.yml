@@ -51,19 +51,7 @@ jobs:
           grep -q '__NR_reboot' arch/arm64/include/asm/unistd.h || sed -i '/#endif/i #include <uapi/asm/unistd.h>\n#ifndef __NR_reboot\n#define __NR_reboot 142\n#endif' arch/arm64/include/asm/unistd.h
           [ -f include/linux/build_bug.h ] || echo '#include <linux/bug.h>' > include/linux/build_bug.h
           [ -f include/linux/compiler_types.h ] || echo '#include <linux/compiler.h>' > include/linux/compiler_types.h
-          cat << 'EOF' > include/linux/pgtable.h
-          #include <asm/pgtable.h>
-          #ifndef __ARCH_HAS_5LEVEL_HACK
-          typedef pgd_t p4d_t;
-          #define p4d_offset(pgd, addr) (pgd)
-          #define p4d_none(p4d) (0)
-          #define p4d_bad(p4d) (0)
-          #define p4d_present(p4d) (1)
-          #define p4d_clear(p4d) do { } while (0)
-          #undef pud_offset
-          #define pud_offset(p4d, addr) ((pud_t *)(p4d))
-          #endif
-          EOF
+          [ -f include/linux/pgtable.h ] || echo '#include <asm/pgtable.h>' > include/linux/pgtable.h
           mkdir -p include/linux/sched
           for h in task.h task_stack.h signal.h mm.h user.h clock.h cputime.h; do
             [ -f "include/linux/sched/$h" ] || echo '#include <linux/sched.h>' > "include/linux/sched/$h"
@@ -72,9 +60,29 @@ jobs:
           sed -i '1i #include <asm/unistd.h>' drivers/kernelsu/hook/setuid_hook.c
           sed -i 's/register_trace_prio_sys_enter(\([^,]*\), \([^,]*\), [^)]*)/register_trace_sys_enter(\1, \2)/g' drivers/kernelsu/hook/syscall_hook_manager.c
           sed -i 's/unregister_trace_prio_sys_enter/unregister_trace_sys_enter/g' drivers/kernelsu/hook/syscall_hook_manager.c
-          sed -i 's/__flush_icache_range/flush_icache_range/g' drivers/kernelsu/hook/arm64/patch_memory.c
 
-          # 3. Safe Backport cred.h & LSM Hook 4.4 (lsm_hook.c)
+          # 3. Direct Backport for patch_memory.c (p4d_t, __virt_to_phys, __flush_icache_range)
+          python3 - << 'EOF'
+          with open("drivers/kernelsu/hook/arm64/patch_memory.c", "r") as f:
+              pm = f.read()
+          header_fix = """#include <asm/pgtable.h>
+          #include <asm/memory.h>
+          typedef pgd_t p4d_t;
+          #define p4d_offset(pgd, addr) (pgd)
+          #define p4d_none(p4d) (0)
+          #define p4d_bad(p4d) (0)
+          #define p4d_present(p4d) (1)
+          #define p4d_clear(p4d) do { } while (0)
+          #undef pud_offset
+          #define pud_offset(p4d, addr) ((pud_t *)(p4d))
+          #define __virt_to_phys(x) virt_to_phys((void *)(x))
+          """
+          pm = header_fix + pm.replace('__flush_icache_range', 'flush_icache_range')
+          with open("drivers/kernelsu/hook/arm64/patch_memory.c", "w") as f:
+              f.write(pm)
+          EOF
+
+          # 4. Safe Backport cred.h & LSM Hook 4.4 (lsm_hook.c)
           python3 - << 'EOF'
           with open("include/linux/cred.h", "r") as f:
               cred = f.read()
@@ -130,3 +138,4 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             Image.gz-dtb
+
