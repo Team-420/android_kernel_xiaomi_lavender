@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - eas-oldcam
+      - Nethunter
 
 jobs:
   build:
@@ -47,6 +47,7 @@ jobs:
           grep -q 'static_assert' include/linux/bug.h || sed -i '/#define _LINUX_BUG_H/a #define static_assert(expr, ...) _Static_assert(expr, "" __VA_ARGS__)' include/linux/bug.h
           grep -q '__nocfi' include/linux/compiler.h || sed -i '/#define __LINUX_COMPILER_H/a #define __nocfi' include/linux/compiler.h
           grep -q 'strncpy_from_user_nofault' include/linux/uaccess.h || echo '#define strncpy_from_user_nofault strncpy_from_user' >> include/linux/uaccess.h
+          grep -q '__NR_reboot' arch/arm64/include/asm/unistd.h || sed -i '/#endif/i #include <uapi/asm/unistd.h>\n#ifndef __NR_reboot\n#define __NR_reboot 142\n#endif' arch/arm64/include/asm/unistd.h
           [ -f include/linux/build_bug.h ] || echo '#include <linux/bug.h>' > include/linux/build_bug.h
           [ -f include/linux/compiler_types.h ] || echo '#include <linux/compiler.h>' > include/linux/compiler_types.h
           [ -f include/linux/pgtable.h ] || echo '#include <asm/pgtable.h>' > include/linux/pgtable.h
@@ -55,6 +56,7 @@ jobs:
             [ -f "include/linux/sched/$h" ] || echo '#include <linux/sched.h>' > "include/linux/sched/$h"
           done
           sed -i '1i #include <linux/ratelimit.h>' drivers/kernelsu/feature/kernel_umount.c
+          sed -i '1i #include <asm/unistd.h>' drivers/kernelsu/hook/setuid_hook.c
 
           # 3. Safe Backport cred.h & LSM Hook 4.4 (lsm_hook.c)
           python3 - << 'EOF'
@@ -108,3 +110,4 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             Image.gz-dtb
+
