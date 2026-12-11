@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 A = chr(38)
@@ -21,23 +22,33 @@ def patch_file(path, target, insert, before=True):
     print(f"Patched: {path}")
 
 
-setuid_hook = Path("drivers/kernelsu/hook/setuid_hook.c")
-source = setuid_hook.read_text()
-unsupported_include = "#include <linux/sched/signal.h>"
-legacy_include = "#include <linux/sched.h>"
-if unsupported_include in source:
-    if source.count(unsupported_include) != 1:
-        raise RuntimeError(
-            f"{setuid_hook}: expected one unsupported scheduler header include"
-        )
-    if legacy_include not in source:
-        raise RuntimeError(
-            f"{setuid_hook}: cannot remove {unsupported_include!r} without {legacy_include!r}"
-        )
-    setuid_hook.write_text(source.replace(unsupported_include + "\n", "", 1))
-    print(f"Patched for Linux 4.4: {setuid_hook}")
-elif legacy_include not in source:
-    raise RuntimeError(f"{setuid_hook}: expected scheduler header include")
+def patch_missing_sched_headers(root):
+    legacy_header = Path("include/linux/sched.h")
+    if not legacy_header.is_file():
+        raise RuntimeError(f"Required compatibility header is missing: {legacy_header}")
+
+    include_pattern = re.compile(
+        r'(?m)^([ \t]*#[ \t]*include[ \t]*[<"])(linux/sched/[^>"]+)([>"])'
+    )
+    for path in root.rglob("*"):
+        if path.suffix not in {".c", ".h"}:
+            continue
+
+        source = path.read_text()
+
+        def replace_missing_header(match):
+            header = Path("include") / match.group(2)
+            if header.is_file():
+                return match.group(0)
+            return f"{match.group(1)}linux/sched.h{match.group(3)}"
+
+        updated = include_pattern.sub(replace_missing_header, source)
+        if updated != source:
+            path.write_text(updated)
+            print(f"Patched scheduler headers for Linux 4.4: {path}")
+
+
+patch_missing_sched_headers(Path("drivers/kernelsu"))
 
 
 patch_file(
