@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - eas-oldcam
+      - Nethunter
 
 jobs:
   build:
@@ -38,6 +38,7 @@ jobs:
           sed -i 's/depends on DEBUG_KERNEL && KALLSYMS/depends on KALLSYMS/g' init/Kconfig
           grep -q 'MODULE_IMPORT_NS' include/linux/module.h || echo '#define MODULE_IMPORT_NS(ns)' >> include/linux/module.h
           grep -q 'syscall_fn_t' arch/arm64/include/asm/syscall.h || sed -i '/#define __ASM_SYSCALL_H/a typedef long (*syscall_fn_t)(const struct pt_regs *);' arch/arm64/include/asm/syscall.h
+          sed -i '1i #include <linux/ratelimit.h>' drivers/kernelsu/feature/kernel_umount.c
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
 
