@@ -1,0 +1,102 @@
+from pathlib import Path
+
+A = chr(38)
+R = chr(62)
+
+
+def patch_file(path, target, insert, before=True):
+    source = Path(path).read_text()
+    if insert.strip() in source:
+        print(f"Already patched: {path}")
+        return
+
+    matches = source.count(target)
+    if matches != 1:
+        raise RuntimeError(
+            f"{path}: expected one hook anchor, found {matches}: {target!r}"
+        )
+
+    replacement = insert + target if before else target + insert
+    Path(path).write_text(source.replace(target, replacement, 1))
+    print(f"Patched: {path}")
+
+
+patch_file(
+    "fs/exec.c",
+    "static int do_execveat_common(",
+    "#ifdef CONFIG_KSU\n"
+    "extern bool ksu_execveat_hook __read_mostly;\n"
+    "extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, "
+    "void *argv, void *envp, int *flags);\n"
+    "extern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr, "
+    "void *argv, void *envp, int *flags);\n"
+    "#endif\n",
+)
+patch_file(
+    "fs/exec.c",
+    "if (IS_ERR(filename))\n\t\treturn PTR_ERR(filename);\n",
+    "\n#ifdef CONFIG_KSU\n"
+    "\tif (unlikely(ksu_execveat_hook))\n"
+    "\t\tksu_handle_execveat("
+    + A + "fd, " + A + "filename, " + A + "argv, " + A + "envp, " + A + "flags);\n"
+    "\telse\n"
+    "\t\tksu_handle_execveat_sucompat("
+    + A + "fd, " + A + "filename, " + A + "argv, " + A + "envp, " + A + "flags);\n"
+    "#endif\n",
+    before=False,
+)
+
+patch_file(
+    "fs/open.c",
+    "SYSCALL_DEFINE3(faccessat,",
+    "#ifdef CONFIG_KSU\n"
+    "extern int ksu_handle_faccessat(int *dfd, const char __user **filename_user, "
+    "int *mode, int *flags);\n"
+    "#endif\n",
+)
+patch_file(
+    "fs/open.c",
+    "if (mode " + A + " ~S_IRWXO)",
+    "#ifdef CONFIG_KSU\n"
+    "\tksu_handle_faccessat("
+    + A + "dfd, " + A + "filename, " + A + "mode, NULL);\n"
+    "#endif\n\t",
+)
+
+patch_file(
+    "fs/read_write.c",
+    "ssize_t vfs_read(",
+    "#ifdef CONFIG_KSU\n"
+    "extern bool ksu_vfs_read_hook __read_mostly;\n"
+    "extern int ksu_handle_vfs_read(struct file **file_ptr, char __user **buf_ptr, "
+    "size_t *count_ptr, loff_t **pos);\n"
+    "#endif\n",
+)
+patch_file(
+    "fs/read_write.c",
+    "ssize_t ret;\n\n\tif (!(file->f_mode " + A + " FMODE_READ))",
+    "#ifdef CONFIG_KSU\n"
+    "\tif (unlikely(ksu_vfs_read_hook))\n"
+    "\t\tksu_handle_vfs_read("
+    + A + "file, " + A + "buf, " + A + "count, " + A + "pos);\n"
+    "#endif\n\t",
+)
+
+patch_file(
+    "drivers/input/input.c",
+    "static void input_handle_event(",
+    "#ifdef CONFIG_KSU\n"
+    "extern bool ksu_input_hook __read_mostly;\n"
+    "extern int ksu_handle_input_handle_event(unsigned int *type, "
+    "unsigned int *code, int *value);\n"
+    "#endif\n",
+)
+patch_file(
+    "drivers/input/input.c",
+    "disposition = input_get_disposition(dev, type, code, " + A + "value);",
+    "#ifdef CONFIG_KSU\n"
+    "\tif (unlikely(ksu_input_hook))\n"
+    "\t\tksu_handle_input_handle_event("
+    + A + "type, " + A + "code, " + A + "value);\n"
+    "#endif\n\t",
+)
