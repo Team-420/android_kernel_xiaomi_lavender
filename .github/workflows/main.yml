@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - eas-oldcam
+      - Nethunter
 
 jobs:
   build:
@@ -99,6 +99,8 @@ jobs:
           cat << 'EOF' >> arch/arm64/configs/lavender-perf_defconfig
           CONFIG_KALLSYMS=y
           CONFIG_KALLSYMS_ALL=y
+          CONFIG_SECCOMP=y
+          CONFIG_SECCOMP_FILTER=y
           CONFIG_KSU=y
           EOF
 
