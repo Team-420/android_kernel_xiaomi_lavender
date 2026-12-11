@@ -178,5 +178,3 @@ jobs:
         run: |
           export PATH="$(pwd)/clang/bin:$PATH"
           make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
-          make -j$(nproc) O=out ARCH=arm64 \
-            CC=clang \
