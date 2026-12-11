@@ -47,6 +47,23 @@ jobs:
           grep -q 'strncpy_from_user_nofault' include/linux/uaccess.h || echo '#define strncpy_from_user_nofault strncpy_from_user' >> include/linux/uaccess.h
           grep -q 'copy_to_kernel_nofault' include/linux/uaccess.h || printf '#define copy_to_kernel_nofault probe_kernel_write\n#define copy_from_kernel_nofault probe_kernel_read\n' >> include/linux/uaccess.h
           grep -q '__NR_reboot' arch/arm64/include/asm/unistd.h || sed -i '/#endif/i #include <uapi/asm/unistd.h>\n#ifndef __NR_reboot\n#define __NR_reboot 142\n#endif' arch/arm64/include/asm/unistd.h
+          grep -q 'EPOLLIN' include/linux/poll.h || cat << 'EOF' >> include/linux/poll.h
+          typedef unsigned int __poll_t;
+          #ifndef EPOLLIN
+          #define EPOLLIN POLLIN
+          #define EPOLLPRI POLLPRI
+          #define EPOLLOUT POLLOUT
+          #define EPOLLERR POLLERR
+          #define EPOLLHUP POLLHUP
+          #define EPOLLNVAL POLLNVAL
+          #define EPOLLRDNORM POLLRDNORM
+          #define EPOLLRDBAND POLLRDBAND
+          #define EPOLLWRNORM POLLWRNORM
+          #define EPOLLWRBAND POLLWRBAND
+          #define EPOLLMSG POLLMSG
+          #define EPOLLRDHUP POLLRDHUP
+          #endif
+          EOF
           [ -f include/linux/build_bug.h ] || echo '#include <linux/bug.h>' > include/linux/build_bug.h
           [ -f include/linux/compiler_types.h ] || echo '#include <linux/compiler.h>' > include/linux/compiler_types.h
           [ -f include/linux/pgtable.h ] || echo '#include <asm/pgtable.h>' > include/linux/pgtable.h
@@ -95,7 +112,7 @@ jobs:
           #include <linux/module.h>
           #include <linux/file.h>
           #include <linux/mount.h>
-          typedef unsigned int __poll_t;
+          #include <linux/poll.h>
           static inline int security_inode_init_security_anon(struct inode *inode, const struct qstr *name, const struct inode *context_inode)
           {
           \treturn 0;
@@ -161,20 +178,4 @@ jobs:
           with open("drivers/kernelsu/hook/lsm_hook.c", "w") as f:
               f.write(code)
           EOF
-
-      - name: Configure Defconfig for FinaSU
-        run: |
-          cat << 'EOF' >> arch/arm64/configs/lavender-perf_defconfig
-          CONFIG_KALLSYMS=y
-          CONFIG_KALLSYMS_ALL=y
-          CONFIG_SECCOMP=y
-          CONFIG_SECCOMP_FILTER=y
-          CONFIG_KSU=y
-          EOF
-
-      - name: Compile Kernel
-        run: |
-          export PATH="$(pwd)/clang/bin:$PATH"
-          make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
-          make -j$(nproc) O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image.gz-dtb
 
