@@ -50,6 +50,20 @@ def patch_missing_sched_headers(root):
 
 patch_missing_sched_headers(Path("drivers/kernelsu"))
 
+apk_sign_compat = (
+    "#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 12, 0)\n"
+    "#include <linux/vmalloc.h>\n"
+    "#define kvmalloc(size, flags) vmalloc(size)\n"
+    "#define kvfree(address) vfree(address)\n"
+    "#endif\n"
+)
+patch_file(
+    "drivers/kernelsu/manager/apk_sign.c",
+    "#include <linux/slab.h>\n",
+    apk_sign_compat,
+    before=False,
+)
+
 
 patch_file(
     "fs/exec.c",
