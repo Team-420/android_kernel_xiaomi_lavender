@@ -96,6 +96,14 @@ replace_file_text(
     "strscpy_pad(domain, KSU_DEFAULT_SELINUX_DOMAIN, domain_len);",
     "__strscpy_pad(domain, KSU_DEFAULT_SELINUX_DOMAIN, domain_len);",
 )
+replace_file_text(
+    "drivers/kernelsu/policy/app_profile.c",
+    "    current->seccomp.mode = 0;\n    current->seccomp.filter = NULL;",
+    "#ifdef CONFIG_SECCOMP\n"
+    "    current->seccomp.mode = 0;\n"
+    "    current->seccomp.filter = NULL;\n"
+    "#endif",
+)
 
 patch_file(
     "fs/exec.c",
