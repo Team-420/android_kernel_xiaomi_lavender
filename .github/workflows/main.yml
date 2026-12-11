@@ -39,6 +39,8 @@ jobs:
 
       - name: Configure Defconfig for FinaSU
         run: |
+          echo "CONFIG_KALLSYMS=y" >> arch/arm64/configs/lavender-perf_defconfig
+          echo "CONFIG_KALLSYMS_ALL=y" >> arch/arm64/configs/lavender-perf_defconfig
           echo "CONFIG_KPROBES=y" >> arch/arm64/configs/lavender-perf_defconfig
           echo "CONFIG_HAVE_KPROBES=y" >> arch/arm64/configs/lavender-perf_defconfig
           echo "CONFIG_KPROBE_EVENTS=y" >> arch/arm64/configs/lavender-perf_defconfig
