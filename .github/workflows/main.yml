@@ -61,8 +61,10 @@ jobs:
           sed -i 's/register_trace_prio_sys_enter(\([^,]*\), \([^,]*\), [^)]*)/register_trace_sys_enter(\1, \2)/g' drivers/kernelsu/hook/syscall_hook_manager.c
           sed -i 's/unregister_trace_prio_sys_enter/unregister_trace_sys_enter/g' drivers/kernelsu/hook/syscall_hook_manager.c
 
-          # 3. Direct Backport for patch_memory.c (p4d_t, __pte_to_phys, __flush_icache_range)
+          # 3. Direct Backport for patch_memory.c & file_wrapper.c
           python3 - << 'EOF'
+          import re
+
           with open("drivers/kernelsu/hook/arm64/patch_memory.c", "r") as f:
               pm = f.read()
           header_fix = """#include <asm/pgtable.h>
@@ -80,6 +82,31 @@ jobs:
           pm = header_fix + pm.replace('__flush_icache_range', 'flush_icache_range')
           with open("drivers/kernelsu/hook/arm64/patch_memory.c", "w") as f:
               f.write(pm)
+
+          # Parse valid struct file_operations members in kernel 4.4
+          with open("include/linux/fs.h", "r") as f:
+              fs_h = f.read()
+          fops_match = re.search(r'struct file_operations\s*\{(.*?)\};', fs_h, re.S)
+          fops_body = fops_match.group(1) if fops_match else ""
+
+          with open("drivers/kernelsu/infra/file_wrapper.c", "r") as f:
+              fw = f.read()
+          fw = "#include <linux/module.h>\n" + fw
+
+          # Strip unsupported 5.x/6.x file_operations fields automatically
+          unsupported = [
+              "iopoll", "mmap_supported_flags", "copy_file_range", "remap_file_range",
+              "fadvise", "uring_cmd", "uring_cmd_iopoll", "splice_write", "splice_read",
+              "setlease", "fallocate", "show_fdinfo", "get_unmapped_area", "check_flags",
+              "flock", "sendpage", "read_iter", "write_iter", "iterate_shared"
+          ]
+          for field in unsupported:
+              if not re.search(r'\b' + field + r'\b', fops_body):
+                  fw = re.sub(r'^\s*p->ops\.' + field + r'\s*=.*?;\s*$', '', fw, flags=re.M)
+                  fw = re.sub(r'static\s+[^;\{]*\bksu_wrapper_' + field + r'\b\s*\([^)]*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}', '', fw, flags=re.S)
+
+          with open("drivers/kernelsu/infra/file_wrapper.c", "w") as f:
+              f.write(fw)
           EOF
 
           # 4. Safe Backport cred.h & LSM Hook 4.4 (lsm_hook.c)
