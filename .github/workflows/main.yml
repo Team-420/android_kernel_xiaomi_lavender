@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - eas-oldcam
+      - Nethunter
 
 jobs:
   build:
@@ -77,6 +77,7 @@ jobs:
           code = code.replace('hlist_for_each_entry_safe', 'list_for_each_entry_safe')
           code = code.replace('hlist_for_each_entry_rcu', 'list_for_each_entry_rcu')
           code = code.replace('hlist_for_each_entry', 'list_for_each_entry')
+          code = code.replace('hlist_entry', 'list_entry')
           code = code.replace('hook->list.lsm = "ksu";', '')
           code = code.replace('hook->list.head = head;', '/* 4.4: no head field */')
           code = code.replace('hook->list.list.pprev = &head->first;', 'list_add_tail_rcu(&hook->list.list, head);')
@@ -84,7 +85,8 @@ jobs:
           code = code.replace('hlist_del_rcu(&hook->list);', 'list_del_rcu(&hook->list);')
           code = code.replace('hlist_add_tail_rcu(&hook->list.list, head);', 'list_add_tail_rcu(&hook->list.list, head);')
           code = code.replace('hlist_add_tail_rcu(&hook->list, head);', 'list_add_tail_rcu(&hook->list, head);')
-          code = code.replace('&head->first', '&head->next')
+          code = code.replace('if (head->first)', 'if (!list_empty(head))')
+          code = code.replace('head->first', 'head->next')
           code = code.replace('slot = (void **)&hook->list.head->first;', 'slot = (void **)&hook->list.list.next;')
           code = code.replace('slot = (void **)&hook->list.next;', 'slot = (void **)&hook->list.list.next;')
           code = code.replace('hook->list.head', '(&hook->list.list)')
@@ -110,4 +112,3 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             Image.gz-dtb
-
