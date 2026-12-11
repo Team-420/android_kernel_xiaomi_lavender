@@ -40,7 +40,7 @@ def replace_file_text(path, target, replacement):
 def patch_legacy_headers(root):
     legacy_header_map = {"linux/compiler_types.h": "linux/compiler.h"}
     include_pattern = re.compile(
-        r'(?m)^([ \\t]*#[ \\t]*include[ \\t]*[<"])(linux/(?:sched/[^>"]+|compiler_types\\.h))([>"])'
+        r'(?m)^([ \t]*#[ \t]*include[ \t]*[<"])(linux/(?:sched/[^>"]+|compiler_types\.h))([>"])'
     )
     for path in root.rglob("*"):
         if path.suffix not in {".c", ".h"}:
