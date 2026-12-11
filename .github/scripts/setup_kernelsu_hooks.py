@@ -37,13 +37,10 @@ def replace_file_text(path, target, replacement):
     print(f"Patched: {path}")
 
 
-def patch_missing_sched_headers(root):
-    legacy_header = Path("include/linux/sched.h")
-    if not legacy_header.is_file():
-        raise RuntimeError(f"Required compatibility header is missing: {legacy_header}")
-
+def patch_legacy_headers(root):
+    legacy_header_map = {"linux/compiler_types.h": "linux/compiler.h"}
     include_pattern = re.compile(
-        r'(?m)^([ \t]*#[ \t]*include[ \t]*[<"])(linux/sched/[^>"]+)([>"])'
+        r'(?m)^([ \t]*#[ \t]*include[ \t]*[<"])(linux/(?:sched/[^>"]+|compiler_types\.h))([>"])'
     )
     for path in root.rglob("*"):
         if path.suffix not in {".c", ".h"}:
@@ -52,18 +49,28 @@ def patch_missing_sched_headers(root):
         source = path.read_text()
 
         def replace_missing_header(match):
-            header = Path("include") / match.group(2)
-            if header.is_file():
+            header = match.group(2)
+            if (Path("include") / header).is_file():
                 return match.group(0)
-            return f"{match.group(1)}linux/sched.h{match.group(3)}"
+
+            fallback = (
+                "linux/sched.h"
+                if header.startswith("linux/sched/")
+                else legacy_header_map.get(header)
+            )
+            if fallback is None:
+                return match.group(0)
+            if not (Path("include") / fallback).is_file():
+                raise RuntimeError(f"Required compatibility header is missing: include/{fallback}")
+            return f"{match.group(1)}{fallback}{match.group(3)}"
 
         updated = include_pattern.sub(replace_missing_header, source)
         if updated != source:
             path.write_text(updated)
-            print(f"Patched scheduler headers for Linux 4.4: {path}")
+            print(f"Patched legacy kernel headers for Linux 4.4: {path}")
 
 
-patch_missing_sched_headers(Path("drivers/kernelsu"))
+patch_legacy_headers(Path("drivers/kernelsu"))
 
 apk_sign_compat = (
     "#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 12, 0)\n"
