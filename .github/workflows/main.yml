@@ -88,7 +88,11 @@ jobs:
           with open("drivers/kernelsu/infra/file_wrapper.c", "r") as f:
               fw = f.read()
 
-          fw_backport = """#include <linux/module.h>
+          fw_backport = """#include <linux/fs.h>
+          #include <linux/dcache.h>
+          #include <linux/path.h>
+          #include <linux/namei.h>
+          #include <linux/module.h>
           #include <linux/file.h>
           #include <linux/mount.h>
           typedef unsigned int __poll_t;
@@ -173,3 +177,4 @@ jobs:
           export PATH="$(pwd)/clang/bin:$PATH"
           make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
           make -j$(nproc) O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image.gz-dtb
+
