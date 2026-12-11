@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - eas-oldcam
+      - Nethunter
 
 jobs:
   build:
@@ -36,6 +36,8 @@ jobs:
           rm -rf finasu_src
           sed -i 's/depends on KPROBES && EXT4_FS/depends on EXT4_FS/g' drivers/kernelsu/Kconfig
           sed -i 's/depends on DEBUG_KERNEL && KALLSYMS/depends on KALLSYMS/g' init/Kconfig
+          grep -q 'MODULE_IMPORT_NS' include/linux/module.h || echo '#define MODULE_IMPORT_NS(ns)' >> include/linux/module.h
+          grep -q 'syscall_fn_t' arch/arm64/include/asm/syscall.h || sed -i '/#define __ASM_SYSCALL_H/a typedef long (*syscall_fn_t)(const struct pt_regs *);' arch/arm64/include/asm/syscall.h
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
 
@@ -51,7 +53,6 @@ jobs:
         run: |
           export PATH="$(pwd)/clang/bin:$PATH"
           make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
-          grep -E "CONFIG_KALLSYMS|CONFIG_KSU|CONFIG_DEBUG_KERNEL" out/.config || true
           make -j$(nproc) O=out ARCH=arm64 \
             CC=clang \
             CLANG_TRIPLE=aarch64-linux-gnu- \
