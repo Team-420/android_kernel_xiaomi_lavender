@@ -118,6 +118,13 @@ patch_file(
     before=False,
 )
 patch_file(
+    "drivers/kernelsu/feature/kernel_umount.c",
+    "static bool ksu_kernel_umount_enabled = true;",
+    "#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)\n"
+    "#undef KSU_HAS_PATH_UMOUNT\n"
+    "#endif\n\n",
+)
+patch_file(
     "drivers/kernelsu/feature/adb_root.c",
     "#include <linux/printk.h>\n",
     "#include <linux/kernel.h>\n",
