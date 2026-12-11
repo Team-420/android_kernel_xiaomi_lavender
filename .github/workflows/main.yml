@@ -1,4 +1,4 @@
-name: Build Lavender 4.4 (FinaSU Test)
+name: Build Lavender 4.4 EAS-OldCam (FinaSU)
 
 on:
   workflow_dispatch:
@@ -47,23 +47,6 @@ jobs:
           grep -q 'strncpy_from_user_nofault' include/linux/uaccess.h || echo '#define strncpy_from_user_nofault strncpy_from_user' >> include/linux/uaccess.h
           grep -q 'copy_to_kernel_nofault' include/linux/uaccess.h || printf '#define copy_to_kernel_nofault probe_kernel_write\n#define copy_from_kernel_nofault probe_kernel_read\n' >> include/linux/uaccess.h
           grep -q '__NR_reboot' arch/arm64/include/asm/unistd.h || sed -i '/#endif/i #include <uapi/asm/unistd.h>\n#ifndef __NR_reboot\n#define __NR_reboot 142\n#endif' arch/arm64/include/asm/unistd.h
-          grep -q 'EPOLLIN' include/linux/poll.h || cat << 'EOF' >> include/linux/poll.h
-          typedef unsigned int __poll_t;
-          #ifndef EPOLLIN
-          #define EPOLLIN POLLIN
-          #define EPOLLPRI POLLPRI
-          #define EPOLLOUT POLLOUT
-          #define EPOLLERR POLLERR
-          #define EPOLLHUP POLLHUP
-          #define EPOLLNVAL POLLNVAL
-          #define EPOLLRDNORM POLLRDNORM
-          #define EPOLLRDBAND POLLRDBAND
-          #define EPOLLWRNORM POLLWRNORM
-          #define EPOLLWRBAND POLLWRBAND
-          #define EPOLLMSG POLLMSG
-          #define EPOLLRDHUP POLLRDHUP
-          #endif
-          EOF
           [ -f include/linux/build_bug.h ] || echo '#include <linux/bug.h>' > include/linux/build_bug.h
           [ -f include/linux/compiler_types.h ] || echo '#include <linux/compiler.h>' > include/linux/compiler_types.h
           [ -f include/linux/pgtable.h ] || echo '#include <asm/pgtable.h>' > include/linux/pgtable.h
@@ -76,106 +59,40 @@ jobs:
           sed -i 's/register_trace_prio_sys_enter(\([^,]*\), \([^,]*\), [^)]*)/register_trace_sys_enter(\1, \2)/g' drivers/kernelsu/hook/syscall_hook_manager.c
           sed -i 's/unregister_trace_prio_sys_enter/unregister_trace_sys_enter/g' drivers/kernelsu/hook/syscall_hook_manager.c
 
+          grep -q 'EPOLLIN' include/linux/poll.h || printf 'typedef unsigned int __poll_t;\n#ifndef EPOLLIN\n#define EPOLLIN POLLIN\n#define EPOLLPRI POLLPRI\n#define EPOLLOUT POLLOUT\n#define EPOLLERR POLLERR\n#define EPOLLHUP POLLHUP\n#define EPOLLNVAL POLLNVAL\n#define EPOLLRDNORM POLLRDNORM\n#define EPOLLRDBAND POLLRDBAND\n#define EPOLLWRNORM POLLWRNORM\n#define EPOLLWRBAND POLLWRBAND\n#define EPOLLMSG POLLMSG\n#define EPOLLRDHUP POLLRDHUP\n#endif\n' >> include/linux/poll.h
+
           python3 - << 'EOF'
           import re
+          with open("drivers/kernelsu/hook/arm64/patch_memory.c", "r") as f: pm = f.read()
+          pm = '#include <asm/pgtable.h>\n#include <asm/memory.h>\ntypedef pgd_t p4d_t;\n#define p4d_offset(pgd, addr) (pgd)\n#define p4d_none(p4d) (0)\n#define p4d_bad(p4d) (0)\n#define p4d_present(p4d) (1)\n#define p4d_clear(p4d) do { } while (0)\n#undef pud_offset\n#define pud_offset(p4d, addr) ((pud_t *)(p4d))\n#define __pte_to_phys(pte) ((phys_addr_t)pte_pfn(pte) << PAGE_SHIFT)\n' + pm.replace('__flush_icache_range', 'flush_icache_range')
+          with open("drivers/kernelsu/hook/arm64/patch_memory.c", "w") as f: f.write(pm)
 
-          with open("drivers/kernelsu/hook/arm64/patch_memory.c", "r") as f:
-              pm = f.read()
-          header_fix = """#include <asm/pgtable.h>
-          #include <asm/memory.h>
-          typedef pgd_t p4d_t;
-          #define p4d_offset(pgd, addr) (pgd)
-          #define p4d_none(p4d) (0)
-          #define p4d_bad(p4d) (0)
-          #define p4d_present(p4d) (1)
-          #define p4d_clear(p4d) do { } while (0)
-          #undef pud_offset
-          #define pud_offset(p4d, addr) ((pud_t *)(p4d))
-          #define __pte_to_phys(pte) ((phys_addr_t)pte_pfn(pte) << PAGE_SHIFT)
-          """
-          pm = header_fix + pm.replace('__flush_icache_range', 'flush_icache_range')
-          with open("drivers/kernelsu/hook/arm64/patch_memory.c", "w") as f:
-              f.write(pm)
+          with open("include/linux/fs.h", "r") as f: fs_h = f.read()
+          m = re.search(r'struct file_operations\s*\{(.*?)\};', fs_h, re.S)
+          fops = m.group(1) if m else ""
+          with open("drivers/kernelsu/infra/file_wrapper.c", "r") as f: fw = f.read()
+          fw = '#include <linux/fs.h>\n#include <linux/dcache.h>\n#include <linux/path.h>\n#include <linux/namei.h>\n#include <linux/module.h>\n#include <linux/file.h>\n#include <linux/mount.h>\n#include <linux/poll.h>\nstatic inline int security_inode_init_security_anon(struct inode *i, const struct qstr *n, const struct inode *c) { return 0; }\nstatic inline struct file *alloc_file_pseudo(struct inode *inode, struct vfsmount *mnt, const char *name, int flags, const struct file_operations *fops) { struct path p; struct qstr t = QSTR_INIT(name, strlen(name)); p.dentry = d_alloc_pseudo(mnt->mnt_sb, &t); if (!p.dentry) return ERR_PTR(-ENOMEM); d_instantiate(p.dentry, inode); p.mnt = mntget(mnt); return alloc_file(&p, OPEN_FMODE(flags), fops); }\n' + fw
+          for fld in ["iopoll","mmap_supported_flags","copy_file_range","remap_file_range","fadvise","uring_cmd","uring_cmd_iopoll","splice_write","splice_read","setlease","fallocate","show_fdinfo","get_unmapped_area","check_flags","flock","sendpage","read_iter","write_iter","iterate_shared"]:
+              if not re.search(r'\b' + fld + r'\b', fops):
+                  fw = re.sub(r'^\s*p->ops\.' + fld + r'\s*=.*?;\s*$', '', fw, flags=re.M)
+                  fw = re.sub(r'static\s+[^;\{]*\bksu_wrapper_' + fld + r'\b\s*\([^)]*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}', '', fw, flags=re.S)
+          with open("drivers/kernelsu/infra/file_wrapper.c", "w") as f: f.write(fw)
 
-          with open("include/linux/fs.h", "r") as f:
-              fs_h = f.read()
-          fops_match = re.search(r'struct file_operations\s*\{(.*?)\};', fs_h, re.S)
-          fops_body = fops_match.group(1) if fops_match else ""
-
-          with open("drivers/kernelsu/infra/file_wrapper.c", "r") as f:
-              fw = f.read()
-
-          fw_backport = """#include <linux/fs.h>
-          #include <linux/dcache.h>
-          #include <linux/path.h>
-          #include <linux/namei.h>
-          #include <linux/module.h>
-          #include <linux/file.h>
-          #include <linux/mount.h>
-          #include <linux/poll.h>
-          static inline int security_inode_init_security_anon(struct inode *inode, const struct qstr *name, const struct inode *context_inode)
-          {
-          \treturn 0;
-          }
-          static inline struct file *alloc_file_pseudo(struct inode *inode, struct vfsmount *mnt, const char *name, int flags, const struct file_operations *fops)
-          {
-          \tstruct path path;
-          \tstruct qstr this = QSTR_INIT(name, strlen(name));
-          \tpath.dentry = d_alloc_pseudo(mnt->mnt_sb, &this);
-          \tif (!path.dentry)
-          \t\treturn ERR_PTR(-ENOMEM);
-          \td_instantiate(path.dentry, inode);
-          \tpath.mnt = mntget(mnt);
-          \treturn alloc_file(&path, OPEN_FMODE(flags), fops);
-          }
-          """
-          fw = fw_backport + fw
-
-          unsupported = [
-              "iopoll", "mmap_supported_flags", "copy_file_range", "remap_file_range",
-              "fadvise", "uring_cmd", "uring_cmd_iopoll", "splice_write", "splice_read",
-              "setlease", "fallocate", "show_fdinfo", "get_unmapped_area", "check_flags",
-              "flock", "sendpage", "read_iter", "write_iter", "iterate_shared"
-          ]
-          for field in unsupported:
-              if not re.search(r'\b' + field + r'\b', fops_body):
-                  fw = re.sub(r'^\s*p->ops\.' + field + r'\s*=.*?;\s*$', '', fw, flags=re.M)
-                  fw = re.sub(r'static\s+[^;\{]*\bksu_wrapper_' + field + r'\b\s*\([^)]*\)\s*\{(?:[^{}]|\{[^{}]*\})*\}', '', fw, flags=re.S)
-
-          with open("drivers/kernelsu/infra/file_wrapper.c", "w") as f:
-              f.write(fw)
-
-          with open("include/linux/cred.h", "r") as f:
-              cred = f.read()
+          with open("include/linux/cred.h", "r") as f: cred = f.read()
           if "get_cred_rcu" not in cred:
               idx = cred.rfind("#endif")
-              helper = "\nstatic inline const struct cred *get_cred_rcu(const struct cred *cred)\n{\n\tstruct cred *nonconst_cred = (struct cred *)cred;\n\tif (!cred)\n\t\treturn NULL;\n\tif (!atomic_inc_not_zero(&nonconst_cred->usage))\n\t\treturn NULL;\n\tvalidate_creds(cred);\n\treturn cred;\n}\n"
-              cred = cred[:idx] + helper + cred[idx:]
-              with open("include/linux/cred.h", "w") as f:
-                  f.write(cred)
+              cred = cred[:idx] + '\nstatic inline const struct cred *get_cred_rcu(const struct cred *c) { struct cred *nc = (struct cred *)c; if (!c || !atomic_inc_not_zero(&nc->usage)) return NULL; validate_creds(c); return c; }\n' + cred[idx:]
+              with open("include/linux/cred.h", "w") as f: f.write(cred)
 
-          with open("drivers/kernelsu/hook/lsm_hook.c", "r") as f:
-              code = f.read()
-          code = code.replace('struct hlist_head', 'struct list_head')
-          code = code.replace('struct hlist_node', 'struct list_head')
-          code = code.replace('INIT_HLIST_NODE', 'INIT_LIST_HEAD')
-          code = code.replace('hlist_for_each_entry_safe', 'list_for_each_entry_safe')
-          code = code.replace('hlist_for_each_entry_rcu', 'list_for_each_entry_rcu')
-          code = code.replace('hlist_for_each_entry', 'list_for_each_entry')
-          code = code.replace('hlist_entry', 'list_entry')
-          code = code.replace('hook->list.lsm = "ksu";', '')
-          code = code.replace('hook->list.head = head;', '/* 4.4: no head field */')
-          code = code.replace('hook->list.list.pprev = &head->first;', 'list_add_tail_rcu(&hook->list.list, head);')
-          code = code.replace('hlist_del_rcu(&hook->list.list);', 'list_del_rcu(&hook->list.list);')
-          code = code.replace('hlist_del_rcu(&hook->list);', 'list_del_rcu(&hook->list);')
-          code = code.replace('hlist_add_tail_rcu(&hook->list.list, head);', 'list_add_tail_rcu(&hook->list.list, head);')
-          code = code.replace('hlist_add_tail_rcu(&hook->list, head);', 'list_add_tail_rcu(&hook->list, head);')
-          code = code.replace('if (head->first)', 'if (!list_empty(head))')
-          code = code.replace('head->first', 'head->next')
-          code = code.replace('slot = (void **)&hook->list.head->first;', 'slot = (void **)&hook->list.list.next;')
-          code = code.replace('slot = (void **)&hook->list.next;', 'slot = (void **)&hook->list.list.next;')
-          code = code.replace('hook->list.head', '(&hook->list.list)')
-          with open("drivers/kernelsu/hook/lsm_hook.c", "w") as f:
-              f.write(code)
+          with open("drivers/kernelsu/hook/lsm_hook.c", "r") as f: code = f.read()
+          for a, b in [('struct hlist_head','struct list_head'),('struct hlist_node','struct list_head'),('INIT_HLIST_NODE','INIT_LIST_HEAD'),('hlist_for_each_entry_safe','list_for_each_entry_safe'),('hlist_for_each_entry_rcu','list_for_each_entry_rcu'),('hlist_for_each_entry','list_for_each_entry'),('hlist_entry','list_entry'),('hook->list.lsm = "ksu";',''),('hook->list.head = head;',''),('hook->list.list.pprev = &head->first;','list_add_tail_rcu(&hook->list.list, head);'),('hlist_del_rcu(&hook->list.list);','list_del_rcu(&hook->list.list);'),('hlist_del_rcu(&hook->list);','list_del_rcu(&hook->list);'),('hlist_add_tail_rcu(&hook->list.list, head);','list_add_tail_rcu(&hook->list.list, head);'),('hlist_add_tail_rcu(&hook->list, head);','list_add_tail_rcu(&hook->list, head);'),('if (head->first)','if (!list_empty(head))'),('head->first','head->next'),('slot = (void **)&hook->list.head->first;','slot = (void **)&hook->list.list.next;'),('slot = (void **)&hook->list.next;','slot = (void **)&hook->list.list.next;'),('hook->list.head','(&hook->list.list)')]:
+              code = code.replace(a, b)
+          with open("drivers/kernelsu/hook/lsm_hook.c", "w") as f: f.write(code)
           EOF
 
+      - name: Configure Defconfig & Compile Kernel
+        run: |
+          printf 'CONFIG_KALLSYMS=y\nCONFIG_KALLSYMS_ALL=y\nCONFIG_SECCOMP=y\nCONFIG_SECCOMP_FILTER=y\nCONFIG_KSU=y\n' >> arch/arm64/configs/lavender-perf_defconfig
+          export PATH="$(pwd)/clang/bin:$PATH"
+          make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
+          make -j$(nproc) O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image.gz-dtb
