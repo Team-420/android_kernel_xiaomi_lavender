@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - eas-oldcam
+      - Nethunter
 
 jobs:
   build:
@@ -70,6 +70,11 @@ jobs:
           with open("drivers/kernelsu/hook/lsm_hook.c", "r") as f:
               code = f.read()
           code = code.replace('struct hlist_head', 'struct list_head')
+          code = code.replace('struct hlist_node', 'struct list_head')
+          code = code.replace('INIT_HLIST_NODE', 'INIT_LIST_HEAD')
+          code = code.replace('hlist_for_each_entry_safe', 'list_for_each_entry_safe')
+          code = code.replace('hlist_for_each_entry_rcu', 'list_for_each_entry_rcu')
+          code = code.replace('hlist_for_each_entry', 'list_for_each_entry')
           code = code.replace('hook->list.lsm = "ksu";', '')
           code = code.replace('hook->list.list.pprev = &head->first;', 'list_add_tail_rcu(&hook->list.list, head);')
           code = code.replace('hlist_del_rcu(&hook->list.list);', 'list_del_rcu(&hook->list.list);')
@@ -101,4 +106,3 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             Image.gz-dtb
-
