@@ -35,13 +35,11 @@ jobs:
           cp -rL finasu_src/kernel drivers/kernelsu
           rm -rf finasu_src
 
-          # 1. Kconfig & Makefile integration
           sed -i 's/depends on KPROBES && EXT4_FS/depends on EXT4_FS/g' drivers/kernelsu/Kconfig
           sed -i 's/depends on DEBUG_KERNEL && KALLSYMS/depends on KALLSYMS/g' init/Kconfig
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
 
-          # 2. Kernel 4.4 Header & Macro Backports
           grep -q 'MODULE_IMPORT_NS' include/linux/module.h || echo '#define MODULE_IMPORT_NS(ns)' >> include/linux/module.h
           grep -q 'syscall_fn_t' arch/arm64/include/asm/syscall.h || sed -i '/#define __ASM_SYSCALL_H/a typedef long (*syscall_fn_t)(const struct pt_regs *);' arch/arm64/include/asm/syscall.h
           grep -q 'static_assert' include/linux/bug.h || sed -i '/#define _LINUX_BUG_H/a #define static_assert(expr, ...) _Static_assert(expr, "" __VA_ARGS__)' include/linux/bug.h
@@ -61,7 +59,6 @@ jobs:
           sed -i 's/register_trace_prio_sys_enter(\([^,]*\), \([^,]*\), [^)]*)/register_trace_sys_enter(\1, \2)/g' drivers/kernelsu/hook/syscall_hook_manager.c
           sed -i 's/unregister_trace_prio_sys_enter/unregister_trace_sys_enter/g' drivers/kernelsu/hook/syscall_hook_manager.c
 
-          # 3. Direct Backport for patch_memory.c & file_wrapper.c
           python3 - << 'EOF'
           import re
 
@@ -126,10 +123,7 @@ jobs:
 
           with open("drivers/kernelsu/infra/file_wrapper.c", "w") as f:
               f.write(fw)
-          EOF
 
-          # 4. Safe Backport cred.h & LSM Hook 4.4 (lsm_hook.c)
-          python3 - << 'EOF'
           with open("include/linux/cred.h", "r") as f:
               cred = f.read()
           if "get_cred_rcu" not in cred:
@@ -178,3 +172,4 @@ jobs:
         run: |
           export PATH="$(pwd)/clang/bin:$PATH"
           make -j$(nproc) O=out ARCH=arm64 lavender-perf_defconfig
+          make -j$(nproc) O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image.gz-dtb
