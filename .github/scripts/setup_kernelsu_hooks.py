@@ -91,6 +91,11 @@ replace_file_text(
     "unsigned int hash = full_name_hash(NULL, dirpath, strlen(dirpath));",
     "unsigned int hash = full_name_hash((const unsigned char *)dirpath, strlen(dirpath));",
 )
+replace_file_text(
+    "drivers/kernelsu/policy/allowlist.c",
+    "strscpy_pad(domain, KSU_DEFAULT_SELINUX_DOMAIN, domain_len);",
+    "__strscpy_pad(domain, KSU_DEFAULT_SELINUX_DOMAIN, domain_len);",
+)
 
 patch_file(
     "fs/exec.c",
